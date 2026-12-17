@@ -19,3 +19,8 @@ SKEWNORM_STD_TRUE = np.sqrt(SKEWNORM_VAR_TRUE)
 # Selection function: Pdet(x) = m*(x-a)
 PDET_A = -1  # shift
 PDET_M = 0.5 # slope
+
+
+"""
+2D Piecewise Linear sigma(y|x) population
+"""
