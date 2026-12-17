@@ -4,6 +4,10 @@
 
 This repository accompanies the paper _**Put priors on what you want to measure: strongly- versus weakly-parametrized models in gravitational-wave population analyses**_ by S. J. Miller, J. Heinzel, A. M. Farah, and S. Alvarez-Lopez (2026).
 
+The repository is organizes as follows: 
+- `generate_data`: contains notebooks and scripts to generate all data used in the paper; the data are saved in `generate_data/data` as `.h5` files
+- `make_figures`: contains notebooks and scripts to generate all figures in the paper, using the above data; figures are dated in `make_figures/figures` 
+
 If you use any of the code or data herein, we request that you cite Miller et. al. 2026: 
 
 ```bibtex
