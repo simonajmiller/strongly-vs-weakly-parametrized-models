@@ -65,7 +65,7 @@ def hierarchical_log_likelihood_gaussian(x_maxLs, sigma_meas, mu, sigma):
 
 
 """
-BINNED POPULATION MODEL
+DIRICHLET BINNED POPULATION MODEL
 """
 
 def binned_population_model(x, bin_heights, bin_edges):
