@@ -151,12 +151,15 @@ def get_mean_std(x, y):
     # Get mean and standard deviation of the distribution y(x)
     x = np.asarray(x)
     y = np.asarray(y)
+
     Z = np.trapz(y, x=x, axis=-1)
     mu = np.trapz(x * y, x=x, axis=-1) / Z
     var = np.trapz((x - np.expand_dims(mu, -1))**2 * y, x=x, axis=-1) / Z
     std = np.sqrt(var)
-    if len(mu)==1 and len(std)==1: 
-        return float(mu[0]), float(std[0])
+
+    if np.ndim(mu) == 0:
+        return float(mu), float(std)
+
     return mu, std
 
 def get_first_percentile(x, y):
