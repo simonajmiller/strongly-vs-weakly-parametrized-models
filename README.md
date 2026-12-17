@@ -6,7 +6,7 @@ This repository accompanies the paper _**Put priors on what you want to measure:
 
 The repository is organizes as follows: 
 - `generate_data`: contains notebooks and scripts to generate all data used in the paper; the data are saved in `generate_data/data` as `.h5` files
-- `make_figures`: contains notebooks and scripts to generate all figures in the paper, using the above data; figures are dated in `make_figures/figures` 
+- `make_figures`: contains notebooks and scripts to generate all figures in the paper, using the above data; figures are saved in `make_figures/figures` 
 
 If you use any of the code or data herein, we request that you cite Miller et. al. 2026: 
 
