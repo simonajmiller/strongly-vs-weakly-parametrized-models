@@ -1,6 +1,8 @@
 import numpy as np
+from scipy.stats import norm
 from scipy.special import ndtr  # fast normal CDF
 from scipy.integrate import cumulative_trapezoid
+import corner
 
 """
 GAUSSIAN POPULATION MODEL
@@ -62,7 +64,6 @@ def hierarchical_log_likelihood_gaussian(x_maxLs, sigma_meas, mu, sigma):
             logL += log_coeff + exponent 
         return logL
     
-
 
 """
 DIRICHLET BINNED POPULATION MODEL
@@ -140,6 +141,161 @@ def hierarchical_log_likelihood_binned(
 
 
 """
+2D STRONGLY PARAMETRIZED MODELS 
+"""
+
+def log_L_linear_correlation(hyperparams, catalog): 
+    
+    # unpack hyper-parameters
+    mu_0, log_sigma_0, mu_1, log_sigma_1 = hyperparams
+
+    # slopes
+    delta_mu = mu_1 - mu_0
+    delta_log_sigma = log_sigma_1 - log_sigma_0
+
+    # linear correlation between y's gaussian hyper-parameters and x
+    mu = mu_0 + catalog['x_grid'] * delta_mu
+    sigma = 10**(log_sigma_0 + catalog['x_grid'] * delta_log_sigma)
+
+    # calculate integrands for likelihood
+    integrands = gaussian_pdf(
+        catalog['x_grid'][:,None], 
+        catalog['x_maxL'][None,:], 
+        catalog['sig_meas']
+    ) * gaussian_pdf(
+        catalog['y_maxL'][None,:],
+        mu[:,None], 
+        np.sqrt(catalog['sig_meas']**2 + sigma**2)[:,None]
+    ) 
+
+    # integrate over x_grid 
+    integrated = np.trapezoid(integrands.T, x=catalog['x_grid'])
+
+    # sum log likelihoods for each event to get the total 
+    logL = np.sum(np.log(integrated))
+
+    return logL
+
+def log_L_piecewise_correlation(hyperparams, catalog):
+
+    # Unpack catalog
+    x_grid = catalog['x_grid']
+    x_maxL = catalog['x_maxL']
+    y_maxL = catalog['y_maxL']
+    sigma_meas = catalog['sig_meas']
+
+    # mu stays linear; log_sigma is piecewise linear
+    mu_0, mu_1, log_sigma_0, log_sigma_1, x_breakA, x_breakB = hyperparams
+
+    x_break1 = min([x_breakA, x_breakB])
+    x_break2 = max([x_breakA, x_breakB])
+
+    # linear correlation for mu
+    mu = mu_0 + x_grid * (mu_1 - mu_0)
+
+
+    # piecewise linear log_sigma: constant, then changing, then constant
+    log_sigma = np.interp(
+        x_grid,
+        [x_grid.min(), x_break1, x_break2, x_grid.max()],
+        [log_sigma_0, log_sigma_0, log_sigma_1, log_sigma_1],
+    )
+    sigma = 10**log_sigma
+
+    # integrands for likelihood
+    integrands = gaussian_pdf(x_grid[:, None], x_maxL[None, :], sigma_meas) * \
+                 gaussian_pdf(y_maxL[None, :], mu[:, None],
+                                   np.sqrt(sigma_meas**2 + sigma**2)[:, None])
+
+    # integrate over x_grid
+    integrated = np.trapezoid(integrands.T, x=x_grid)
+
+    # sum log likelihoods over events
+    return np.sum(np.log(integrated))
+
+    
+def get_density_linear_corr(data): 
+    nsamps = len(data['samples']['mu_0'])
+    idxs_downsample = np.random.choice(nsamps, size=1000, replace=False)
+    mu_0 = data['samples']['mu_0'][idxs_downsample]
+    mu_1 = data['samples']['mu_1'][idxs_downsample]
+    log_sigma_0 = data['samples']['log_sigma_0'][idxs_downsample]
+    log_sigma_1 = data['samples']['log_sigma_1'][idxs_downsample]    
+    delta_mu = mu_1 - mu_0
+    delta_log_sigma = log_sigma_1 - log_sigma_0
+
+    # linear correlation between y's gaussian hyper-parameters and x
+    mu = mu_0[:, None] + data['x_grid'][None, :] * delta_mu[:, None]
+    sigma = 10**(log_sigma_0[:, None] + data['x_grid'][None, :] * delta_log_sigma[:, None])
+
+    density = norm.pdf(data['y_grid'][None, None, :],
+                       loc=mu[:, :, None],
+                       scale=sigma[:, :, None])
+
+    return density
+
+def get_density_piecewise_linear_corr(data): 
+    nsamps = len(data['samples']['$\\mu_{x=0}$'])
+    idxs_downsample = np.random.choice(nsamps, size=1000, replace=False)
+    mu_0 = data['samples']['$\\mu_{x=0}$'][idxs_downsample]
+    mu_1 = data['samples']['$\\mu_{x=1}$'][idxs_downsample]
+    log_sigma_0 = data['samples']['$\\log\\sigma_{x=0}$'][idxs_downsample]
+    log_sigma_1 = data['samples']['$\\log\\sigma_{x=1}$'][idxs_downsample]
+    x_breakA = data['samples']['$x_{\\rm break, A}$'][idxs_downsample]
+    x_breakB = data['samples']['$x_{\\rm break, B}$'][idxs_downsample]
+    x_break1 = np.minimum(x_breakA, x_breakB)
+    x_break2 = np.maximum(x_breakA, x_breakB)
+
+    # Broadcasting shapes: (n_samples, 1) and (1, n_x) -> (n_samples, n_x)
+    x = data['x_grid'][None, :]
+    b1 = x_break1[:, None]
+    b2 = x_break2[:, None]
+    m0, m1 = mu_0[:, None], mu_1[:, None]
+    ls0, ls1 = log_sigma_0[:, None], log_sigma_1[:, None]
+
+    # linear mu
+    mu = m0 + x * (m1 - m0)
+
+    # piecewise log_sigma
+    width = b2 - b1
+    frac = np.where(width > 0,
+                    np.clip((x - b1) / width, 0, 1),
+                    (x >= b1).astype(float))
+    log_sigma = ls0 + frac * (ls1 - ls0)
+    sigma = 10**log_sigma
+
+    density = norm.pdf(data['y_grid'][None, None, :],
+                       loc=mu[:, :, None],
+                       scale=sigma[:, :, None])
+
+    return density
+
+"""
+PLOTTING
+"""
+
+def make_cornerplot(samples, labels, truths=None):
+
+    if truths is None: 
+        fig = corner.corner(
+            samples,
+            labels=labels,
+            quantiles=[0.5, 0.5, 0.95],
+            show_titles=True
+        )
+    else: 
+        fig = corner.corner(
+            samples,
+            labels=labels,
+            truths=truths,
+            truth_color='C3',
+            quantiles=[0.5, 0.5, 0.95],
+            show_titles=True
+        ) 
+    return fig
+
+
+"""
 MISC
 """
 
@@ -169,3 +325,40 @@ def get_first_percentile(x, y):
     C = np.atleast_2d(C)
     out = np.array([np.interp(0.01, c, x) for c in C])
     return out if y.ndim > 1 else out[0]
+
+def truncated_sd(mu, sigma, a=-1.0, b=1.0):
+
+    _INV_SQRT_2PI = 1.0 / np.sqrt(2.0 * np.pi)
+
+    mu = np.asarray(mu, dtype=float)
+    sigma = np.asarray(sigma, dtype=float)
+
+    alpha = (a - mu) / sigma
+    beta = (b - mu) / sigma
+
+    # The std is symmetric under (alpha, beta) -> (-beta, -alpha).
+    # Flip so alpha <= 0, which keeps ndtr differences numerically well-behaved
+    # when the interval sits far in the upper tail.
+    flip = alpha > 0
+    al = np.where(flip, -beta, alpha)
+    be = np.where(flip, -alpha, beta)
+
+    pa = _INV_SQRT_2PI * np.exp(-0.5 * al * al)   # phi(alpha)
+    pb = _INV_SQRT_2PI * np.exp(-0.5 * be * be)   # phi(beta)
+    Z = ndtr(be) - ndtr(al)
+
+    var = 1.0 + (al * pa - be * pb) / Z - ((pa - pb) / Z) ** 2
+    return sigma * np.sqrt(np.maximum(var, 0.0))
+
+def log_prior_uniform(hyperparams, priorDict):
+    """
+    Uniform prior on every parameter in `hyperparams`.
+    !! Note: `hyperparams` must be in the same order priorDict !!
+    """
+    for i, (param, bounds) in enumerate(priorDict.items()):
+        lower, upper = bounds
+        # rejecty points outside of the prior bounds by assigning
+        # a log likelihood if -infinity (likelihood = 0)
+        if not (lower < hyperparams[i] < upper):
+            return -np.inf
+    return 0.0

@@ -1,4 +1,4 @@
-_Presently this repository is a work in progress; please email `simona.miller@ligo.org` with any questions._
+_Presently the figure genertation folder in this repository is a work in progress; please email `simona.miller@ligo.org` with any questions._
 
 [![Static Badge](https://img.shields.io/badge/arXiv-2612.18010-%23B31B1B)](https://doi.org/10.48550/arXiv.2612.18010)
 
